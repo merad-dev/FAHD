@@ -1,0 +1,66 @@
+name: Build FAHD for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install MinGW-w64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            tar
+
+      - name: Extract FAHD source archive
+        shell: msys2 {0}
+        run: |
+          test -f code/Fahd.tar.gz || {
+            echo "ERROR: code/Fahd.tar.gz was not found."
+            exit 1
+          }
+
+          mkdir -p fahd-source
+          tar -xzf code/Fahd.tar.gz -C fahd-source
+
+      - name: Build FAHD.exe
+        shell: msys2 {0}
+        run: |
+          cd fahd-source
+
+          gcc -Wall -O2 -std=gnu11 \
+            -DVERSION=\"1.0.0\" \
+            -o ../FAHD.exe \
+            src/main.c \
+            src/lexer.c \
+            src/parser.c \
+            src/interp.c
+
+      - name: Verify executable
+        shell: msys2 {0}
+        run: |
+          test -f FAHD.exe
+          ./FAHD.exe --version
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: FAHD-Windows-x64
+          path: |
+            FAHD.exe
+            fahd-source/test.fhd
+          if-no-files-found: error
